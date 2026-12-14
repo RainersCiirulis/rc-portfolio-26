@@ -222,6 +222,9 @@ body[data-header-mode=always]:is([data-layout=masonry],[data-layout=editorial]) 
 .orbit-settings-row input{accent-color:var(--fg);flex:none;}
 .orbit-settings-row span{flex:1;min-width:0;overflow-wrap:anywhere;}
 .orbit-quality-progress{white-space:pre-wrap;overflow-wrap:anywhere;}
+/* Orbit gestures must not trigger browser text/image selection. Scoped to the 3D surface. */
+#space,#space *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none;}
+#space img,#space video{-webkit-user-drag:none;}
 </style></head>
 <body>
 <div id="space" aria-label="Interactive three-dimensional media archive"><canvas id="threads"></canvas><div id="cards"></div><div class="empty" id="empty" hidden>No recordings match these tags.</div></div>
@@ -321,10 +324,15 @@ function draw(){if(layoutMode!=='orbit'||space.hidden||!dirty)return;dirty=false
  const queue=[];ps.sort((a,b)=>b.z-a.z).forEach((p,i)=>{const el=p.r.el;if(!el)return;const media=el.querySelector('.thumb');const unknown=media._photo&&!media._photo.naturalWidth&&coverRatio(p.r._orbitGroup)==='native';const radius=Math.max(180,el._height||160,unknown?540:0)*p.k*.75+120;const near=p.x>=-radius&&p.x<=W+radius&&p.y>=-radius&&p.y<=H+radius;el.style.visibility=near?'visible':'hidden';el.classList.toggle('orbit-near',near);if(!near)return;el.style.zIndex=i+1;el.style.transform=`translate3d(${p.x}px,${p.y}px,0) translate(-50%,-50%) scale(${p.k}) rotate(${p.rot}deg)`;el.classList.toggle('selected',selected.has(p.r.id));if(media._orbitStart&&!media._orbitStarted)queue.push({media,priority:Math.hypot((p.x-W/2)/W,(p.y-H/2)/H)});});
  queue.sort((a,b)=>a.priority-b.priority);for(const {media} of queue){if(orbitInflight>=6)break;startOrbitMedia(media);}}
 function activate(r,shift){if(selectMode||shift){selected.has(r.id)?selected.delete(r.id):selected.add(r.id);applyFilter();return}openRecord(r)}
-space.addEventListener('pointerdown',e=>{if(e.button!==0)return;drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,id:e.pointerId,target:e.target.closest('.tile')?.dataset.id,shift:e.shiftKey,moved:false};space.setPointerCapture(e.pointerId)});
+// Prevent native selection and image drag only on the interactive orbit surface.
+space.addEventListener('selectstart',e=>e.preventDefault());
+space.addEventListener('dragstart',e=>e.preventDefault());
+space.addEventListener('pointerdown',e=>{if(e.button!==0||!e.isPrimary||layoutMode!=='orbit'||space.hidden)return;e.preventDefault();const selection=window.getSelection();if(selection&&!selection.isCollapsed)selection.removeAllRanges();drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,id:e.pointerId,target:e.target.closest('.tile')?.dataset.id,shift:e.shiftKey,moved:false};space.setPointerCapture(e.pointerId)},{passive:false});
 space.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;const dx=e.clientX-drag.lastX,dy=e.clientY-drag.lastY;if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)drag.moved=true;if(drag.moved){space.classList.add('dragging');if(e.shiftKey||drag.shift){panX+=dx;panY+=dy}else{angleY+=dx*.0045;angleX=clamp(angleX+dy*.0045,-1.45,1.45)}invalidateOrbit()}drag.lastX=e.clientX;drag.lastY=e.clientY});
-space.addEventListener('pointerup',e=>{if(!drag)return;let d=drag;drag=null;space.classList.remove('dragging');if(!d.moved&&d.target){let r=data.find(r=>r.id===d.target);if(r)activate(r,d.shift||e.shiftKey)}});
-space.addEventListener('pointercancel',()=>{drag=null;space.classList.remove('dragging')});
+space.addEventListener('pointerup',e=>{if(!drag||drag.id!==e.pointerId)return;let d=drag;drag=null;space.classList.remove('dragging');if(!d.moved&&d.target){let r=data.find(r=>r.id===d.target);if(r)activate(r,d.shift||e.shiftKey)}});
+function cancelOrbitGesture(e){if(drag&&drag.id===e.pointerId){drag=null;space.classList.remove('dragging');}}
+space.addEventListener('pointercancel',cancelOrbitGesture);
+space.addEventListener('lostpointercapture',cancelOrbitGesture);
 space.addEventListener('wheel',e=>{e.preventDefault();const old=zoom;zoom=clamp(zoom*Math.exp(-e.deltaY*.0012),.28,4.5);let k=zoom/old;panX=(panX+W/2-e.clientX)*k-W/2+e.clientX;panY=(panY+H*.47-e.clientY)*k-H*.47+e.clientY;invalidateOrbit()},{passive:false});
 $('tagFilter').onchange=applyFilter;$('search').oninput=applyFilter;
 $('threadBtn').onclick=()=>{threads=!threads;$('threadBtn').setAttribute('aria-pressed',threads);invalidateOrbit()};
