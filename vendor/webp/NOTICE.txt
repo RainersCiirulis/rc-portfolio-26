@@ -1,0 +1,5 @@
+Source: @jsquash/webp 1.5.0 (https://www.npmjs.com/package/@jsquash/webp/v/1.5.0)
+Upstream: https://github.com/jamsinclair/jSquash
+webp_enc.js, webp_enc.wasm and meta.js are copied unchanged from the published npm archive.
+The local encode.js adapter replaces the upstream SIMD detector and network-dependent import chain.
+Upstream license: Apache-2.0; codec license: see LICENSE-codec.md.
